@@ -26,15 +26,22 @@
   </div>
   <div class="methods-visual">
     <div class="methods-orbit" aria-hidden="true"></div>
-    <div class="methods-video-card" role="img" aria-label="Reserved portrait video area. The video has not been added yet.">
-      <div class="methods-video-art" aria-hidden="true">
+    <div class="methods-video-card" id="methods-video-card">
+      <video
+        id="methods-video"
+        class="methods-video"
+        src="assets/video/qtez-intro-720p.mp4"
+        playsinline
+        preload="metadata"
+        disablePictureInPicture
+        controlslist="nodownload nofullscreen noremoteplayback"
+      ></video>
+      <div class="methods-video-overlay" id="methods-video-overlay">
         <span class="methods-video-index">QTEZ SANCTUARY <i>/ VISUAL 01</i></span>
-        <span class="methods-video-watermark">Q</span>
-        <span class="methods-video-crosshair"></span>
-        <span class="methods-play-button">
+        <button type="button" class="methods-play-button" id="methods-play-btn" aria-label="Play featured video">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.8v12.4L19 12 9 5.8Z" fill="currentColor"/></svg>
-        </span>
-        <span class="methods-video-meta"><span>FEATURED VIDEO</span><span>9:16 <i></i></span></span>
+        </button>
+        <span class="methods-video-meta"><span>FEATURED VIDEO</span><span>9:16</span></span>
       </div>
     </div>
     <p class="methods-video-caption">QTEZ SANCTUARY <span>·</span> FEATURED VIDEO</p>
