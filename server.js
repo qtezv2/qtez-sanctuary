@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 import { createFileStore } from './lib/file-store.js';
+import { parseEncryptionKey } from './lib/data-protection.js';
 import {
   cartFingerprint,
   compareDecimalStrings,
@@ -31,12 +32,14 @@ function getConfig(env = process.env) {
     currency: String(env.STORE_CURRENCY || 'USD').trim().toUpperCase(),
     allowTestCheckout: String(env.ALLOW_TEST_CHECKOUT || 'false').toLowerCase() === 'true',
     dataDir: path.resolve(__dirname, env.DATA_DIR || './data'),
+    orderDataEncryptionKey: parseEncryptionKey(env.ORDER_DATA_ENCRYPTION_KEY),
     trustProxy: env.TRUST_PROXY === undefined ? 1 : (/^\d+$/.test(String(env.TRUST_PROXY)) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY),
     nodeEnv: String(env.NODE_ENV || 'development'),
   };
 }
 
 function publicConfigProblem(config) {
+  if (!config.orderDataEncryptionKey) return 'Customer order-data encryption is not configured. Checkout is disabled until ORDER_DATA_ENCRYPTION_KEY is set.';
   if (!config.apiKey) return 'NoHoldPay is not connected yet. The server API key has not been configured.';
   if (!config.apiKey.startsWith('pk_live_') && !config.apiKey.startsWith('pk_test_')) {
     return 'The NoHoldPay API key format is invalid. Use the full pk_live_ key for production.';
@@ -234,7 +237,7 @@ async function sendDiscordOrderNotification(config, order, eventType) {
     { name: 'Total', value: discordSafe(order.currency + ' ' + order.amount, 80), inline: true },
     { name: 'Items', value: discordOrderItems(order), inline: false },
   ];
-  if (order.shipping_address) {
+  if (paid && order.shipping_address) {
     fields.push(
       { name: 'Buyer', value: discordSafe(order.shipping_address.full_name + '\n' + order.shipping_address.email + '\n' + order.shipping_address.phone, 300), inline: false },
       { name: 'Shipping address', value: discordShippingAddress(order.shipping_address), inline: false },
@@ -319,8 +322,13 @@ const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req,
 
 export async function createApplication({ env = process.env, dataFile } = {}) {
   const config = getConfig(env);
-  await mkdir(config.dataDir, { recursive: true });
-  const store = await createFileStore(dataFile || path.join(config.dataDir, 'orders.json'));
+  if (!config.orderDataEncryptionKey) {
+    throw new Error('ORDER_DATA_ENCRYPTION_KEY is required. Generate a private 32-byte key and add it to the server environment before starting the store.');
+  }
+  await mkdir(config.dataDir, { recursive: true, mode: 0o700 });
+  const store = await createFileStore(dataFile || path.join(config.dataDir, 'orders.json'), {
+    encryptionKey: config.orderDataEncryptionKey,
+  });
   const { db } = store;
   pruneOldRecords(db);
   await store.save();
@@ -328,7 +336,38 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
-  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'https://i.ytimg.com', 'https://*.ytimg.com'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        mediaSrc: ["'self'", 'blob:'],
+        frameSrc: ['https://www.youtube.com', 'https://www.youtube-nocookie.com'],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  }));
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
 
   app.get('/api/health', (_req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -632,7 +671,7 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
 
   const privatePaths = new Set([
     '/server.js', '/package.json', '/package-lock.json', '/.env', '/.env.example', '/.gitignore',
-    '/PAYMENTS-SETUP.md', '/lib', '/test', '/data', '/node_modules',
+    '/PAYMENTS-SETUP.md', '/lib', '/test', '/data', '/node_modules', '/qtez-sanctuary-v12-deploy',
   ]);
   app.use((req, res, next) => {
     const firstSegment = `/${req.path.split('/').filter(Boolean)[0] || ''}`;
