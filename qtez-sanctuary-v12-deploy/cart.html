@@ -1,1 +1,23 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart — QTEZ</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="products/dma-firmwares/catalog.css"><link rel="stylesheet" href="cart.css"></head><body class="catalog-page"><header><a class="brand" href="index.html"><img src="assets/logo.png" alt="QTEZ Sanctuary"><span>QTEZ <small>SANCTUARY</small></span></a><nav><a href="index.html">Home</a><a class="current" href="index.html#catalog">Collection</a><a href="index.html#support">Support</a></nav><a class="outline" href="index.html#support">Contact ↗</a></header><main class="catalog-shell"><div class="crumb"><a href="index.html">Home</a> › Cart</div><h1>Cart</h1><p>Review your items before checkout.</p><div class="cart-layout"><section id="full-items" class="detail-panel"></section><section id="full-summary" class="detail-panel"></section></div></main><footer><span>© QTEZ Sanctuary</span><a href="index.html#catalog">All categories</a><span>Digital collection / Preview</span></footer><script src="cart.js" data-root=""></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart — QTEZ</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="products/dma-firmwares/catalog.css"><link rel="stylesheet" href="cart.css"></head><body class="catalog-page"><header><a class="brand" href="index.html"><img src="assets/logo.png" alt="QTEZ Sanctuary"><span>QTEZ <small>SANCTUARY</small></span></a><nav><a href="index.html">Home</a><a class="current" href="index.html#catalog">Collection</a><a href="index.html#support">Support</a></nav><a class="outline" href="index.html#support">Contact ↗</a></header><main class="catalog-shell"><div class="crumb"><a href="index.html">Home</a> › Cart</div><h1>Cart</h1><p>Review your items before checkout.</p><div class="cart-layout">
+<section id="full-items" class="detail-panel"></section>
+<div class="cart-checkout-column">
+<section id="shipping-details" class="detail-panel shipping-details" hidden>
+  <h2>Shipping details</h2>
+  <p class="shipping-intro">Required for hardware orders. Enter the delivery address before continuing to payment.</p>
+  <form id="shipping-form" class="shipping-form" autocomplete="on">
+    <div class="shipping-grid">
+      <label>Full name <input name="full_name" autocomplete="name" maxlength="100" required></label>
+      <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+      <label>Phone <input name="phone" type="tel" autocomplete="tel" maxlength="30" required></label>
+      <label>Country <input name="country" autocomplete="country-name" maxlength="80" required></label>
+      <label class="shipping-wide">Address line 1 <input name="address_line1" autocomplete="address-line1" maxlength="160" required></label>
+      <label class="shipping-wide">Apartment, suite, etc. <span class="optional">(optional)</span><input name="address_line2" autocomplete="address-line2" maxlength="160"></label>
+      <label>City <input name="city" autocomplete="address-level2" maxlength="100" required></label>
+      <label>State / Province / Region <input name="region" autocomplete="address-level1" maxlength="100" required></label>
+      <label>Postal / ZIP code <input name="postal_code" autocomplete="postal-code" maxlength="20" required></label>
+    </div>
+  </form>
+</section>
+<section id="full-summary" class="detail-panel"></section>
+</div>
+</div></main><footer><span>© QTEZ Sanctuary</span><a href="index.html#catalog">All categories</a><span>Digital collection / Preview</span></footer><script src="cart.js" data-root=""></script></body></html>

@@ -129,6 +129,39 @@ function safeScalar(value) {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
 
+function normalizeShippingAddress(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, error: 'Please enter your shipping address before continuing.' };
+  }
+  const clean = (input, max) => typeof input === 'string'
+    ? input.trim().replace(/\s+/g, ' ').slice(0, max)
+    : '';
+  const address = {
+    full_name: clean(value.full_name, 100),
+    email: clean(value.email, 254).toLowerCase(),
+    phone: clean(value.phone, 30),
+    address_line1: clean(value.address_line1, 160),
+    address_line2: clean(value.address_line2, 160),
+    city: clean(value.city, 100),
+    region: clean(value.region, 100),
+    postal_code: clean(value.postal_code, 20),
+    country: clean(value.country, 80),
+  };
+  const hasControl = Object.values(address).some((field) => /[\u0000-\u001F\u007F]/.test(field));
+  if (hasControl
+    || address.full_name.length < 2
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email)
+    || !/^[+0-9().\s-]{7,30}$/.test(address.phone)
+    || address.address_line1.length < 3
+    || address.city.length < 2
+    || address.region.length < 2
+    || address.postal_code.length < 2
+    || address.country.length < 2) {
+    return { ok: false, error: 'Please complete all required shipping fields with valid contact details.' };
+  }
+  return { ok: true, value: address };
+}
+
 function webhookStatus(eventName, data) {
   const fromEvent = EVENT_STATUS[eventName];
   if (fromEvent) return fromEvent;
@@ -317,12 +350,20 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
       return res.status(400).json({ error: error.message, code: 'INVALID_CART' });
     }
 
+    const shippingResult = priced.requiresShipping
+      ? normalizeShippingAddress(req.body?.shipping_address)
+      : { ok: true, value: null };
+    if (!shippingResult.ok) {
+      return res.status(400).json({ error: shippingResult.error, code: 'SHIPPING_ADDRESS_REQUIRED' });
+    }
+    const shippingAddress = shippingResult.value;
+
     const idempotencyKey = String(req.get('Idempotency-Key') || '').trim();
     if (!/^[a-zA-Z0-9._:-]{16,128}$/.test(idempotencyKey)) {
       return res.status(400).json({ error: 'A valid checkout request ID is required. Refresh the cart and try again.', code: 'INVALID_IDEMPOTENCY_KEY' });
     }
 
-    const fingerprint = cartFingerprint(priced);
+    const fingerprint = cartFingerprint(priced, shippingAddress);
     return store.withLock(`checkout:${idempotencyKey}`, async () => {
       const previousRequest = db.checkoutRequests[idempotencyKey];
       if (previousRequest) {
@@ -362,6 +403,10 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
         currency: config.currency,
         renewal_monthly: priced.renewalMonthly,
         items: priced.items,
+        shipping_address: shippingAddress,
+        shipping_methods: priced.items
+          .filter((item) => item.requires_shipping)
+          .map((item) => ({ product_id: item.id, method: item.express ? 'express' : 'standard' })),
         payment_id: null,
         checkout_url: null,
         created_at: new Date().toISOString(),
@@ -378,6 +423,7 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
         order_id: orderId,
         description: `QTZ Sanctuary order ${orderId}`.slice(0, 200),
       };
+      if (shippingAddress?.email) payload.customer_email = shippingAddress.email;
       if (isPublicHttpsBaseUrl(config.publicBaseUrl)) {
         payload.success_url = `${config.publicBaseUrl}/payment-result.html?status=returned&order=${encodeURIComponent(orderId)}`;
         payload.cancel_url = `${config.publicBaseUrl}/payment-result.html?status=cancelled&order=${encodeURIComponent(orderId)}`;
