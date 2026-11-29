@@ -163,18 +163,18 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
   await new Promise((resolve) => storeServer.once('listening', resolve));
   const base = `http://127.0.0.1:${storeServer.address().port}`;
 
+  t.after(async () => {
+    await new Promise((resolve) => storeServer.close(resolve));
+    await new Promise((resolve) => provider.close(resolve));
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
   const home = await fetch(`${base}/`);
   assert.match(home.headers.get('content-security-policy') || '', /script-src 'self'/);
   assert.equal(home.headers.get('x-frame-options'), 'DENY');
   assert.equal(home.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
   const privateDeployFile = await fetch(`${base}/qtez-sanctuary-v12-deploy/server.js`);
   assert.equal(privateDeployFile.status, 404, 'the duplicate deployment tree must not be publicly served');
-
-  t.after(async () => {
-    await new Promise((resolve) => storeServer.close(resolve));
-    await new Promise((resolve) => provider.close(resolve));
-    await rm(tempDir, { recursive: true, force: true });
-  });
 
   const idempotencyKey = randomUUID();
   const createPayload = {
