@@ -97,6 +97,7 @@ The live API key must be attached to the intended active mainnet wallets and ena
 - `manual_review` and `reorg_review` require a human check. The site deliberately does not auto-fulfil those orders.
 - The included JSON store is for a low-volume, single-instance deployment. Do not run multiple Node.js instances against the same JSON file. For multiple instances or higher order volume, migrate the store to a managed SQL database before scaling.
 - Shipping names, email addresses, phone numbers and postal addresses are encrypted at rest with AES-256-GCM using `ORDER_DATA_ENCRYPTION_KEY`. Encryption uses a fresh random nonce per record write and an authentication tag. The key is never stored in the database or repository.
+- Checkout idempotency fingerprints use HMAC-SHA256 with a separately derived key, so the stored fingerprint cannot be used as an offline guess-check for a buyer's address. Existing fingerprints are upgraded at startup.
 - Existing plaintext shipping addresses are transparently migrated to encrypted records on the first successful save after the encryption key is configured. Keep the same key across restarts and backups.
 - The public order-status endpoint never returns shipping details. API responses are marked `Cache-Control: no-store`.
 - Helmet security headers and a Content Security Policy are enabled. Scripts are restricted to the same origin; the policy allows the site's YouTube preview frames and thumbnails.
