@@ -18,29 +18,38 @@ The site uses a server-side Node.js checkout. The browser never receives the NoH
 
 ## What is intentionally not in the ZIP
 
-The production API key, webhook secret and live domain are private deployment secrets. They must be entered in Arhosting's Node.js environment after the domain and HTTPS are active. Do not paste either secret into HTML, JavaScript, GitHub, or this chat.
+The production API key, webhook secret, order-data encryption key and live domain are private deployment settings. They must be entered in Arhosting's Node.js environment. Never paste secrets into HTML, JavaScript, GitHub, Discord or support chats.
 
 ## After purchasing the domain and activating HTTPS
 
 ### 1. Deploy this project through Arhosting Node.js Hosting
 
 - Connect the private Git repository to the Node.js Hosting service and deploy the project root (not a static-only website directory).
-- Use Node.js 20 or newer.
+- Use Node.js 22 or newer (prefer the current LTS release).
 - Install/build command: `npm install` (this build intentionally does not require `npm ci` or a pre-generated lockfile).
 - Start command: `npm start`.
 - Application port: use the platform-provided `PORT`; the current panel configuration is set to `3000`.
 - Start command: `npm start`.
 - Keep one running application instance while using the included JSON order store.
-- Configure a persistent writable directory for `DATA_DIR` if the hosting panel provides one. Back up `data/orders.json` regularly.
+- Configure a persistent writable directory for `DATA_DIR`. The order database stores shipping addresses encrypted with AES-256-GCM; the data directory and order file are also created with restrictive filesystem permissions where the host permits. Back up `data/orders.json` regularly, and protect those backups.
 
-### 2. Add the server environment variables in Arhosting
+### 2. Generate the order-data encryption key and configure the server
 
-Set these in the hosting panel's Node.js application environment. Do not create a public `.env` file in the web root.
+Generate a random 32-byte key once on a trusted computer with Node.js:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Copy the output into Arhosting as `ORDER_DATA_ENCRYPTION_KEY`. Keep a separate, secure offline copy. This key is not recoverable from the database: if it is lost, encrypted shipping addresses cannot be decrypted. Do not rotate or replace it unless you perform a planned decrypt-and-re-encrypt migration. The application refuses to start without a valid key, rather than silently storing customer addresses in plaintext.
+
+Set the remaining variables in the hosting panel's Node.js application environment. Do not create a public `.env` file in the web root.
 
 ```env
 NODE_ENV=production
 TRUST_PROXY=1
 DATA_DIR=./data
+ORDER_DATA_ENCRYPTION_KEY=YOUR_PRIVATE_32_BYTE_BASE64_KEY
 PUBLIC_BASE_URL=https://qtezsanctuary.es
 STORE_CURRENCY=USD
 NOHOLDPAY_API_BASE=https://api.noholdpay.com
@@ -87,6 +96,11 @@ The live API key must be attached to the intended active mainnet wallets and ena
 - `payment.detected` and `payment.confirming` are not final. Do not fulfil an order until its status is `paid`.
 - `manual_review` and `reorg_review` require a human check. The site deliberately does not auto-fulfil those orders.
 - The included JSON store is for a low-volume, single-instance deployment. Do not run multiple Node.js instances against the same JSON file. For multiple instances or higher order volume, migrate the store to a managed SQL database before scaling.
+- Shipping names, email addresses, phone numbers and postal addresses are encrypted at rest with AES-256-GCM using `ORDER_DATA_ENCRYPTION_KEY`. Encryption uses a fresh random nonce per record write and an authentication tag. The key is never stored in the database or repository.
+- Existing plaintext shipping addresses are transparently migrated to encrypted records on the first successful save after the encryption key is configured. Keep the same key across restarts and backups.
+- The public order-status endpoint never returns shipping details. API responses are marked `Cache-Control: no-store`.
+- Helmet security headers and a Content Security Policy are enabled. Scripts are restricted to the same origin; the policy allows the site's YouTube preview frames and thumbnails.
+- Checkout-started Discord notifications contain order ID, products and total only. Buyer contact and shipping details are sent to the private fulfilment channel only after payment confirmation.
 - The API key and webhook secret are never sent to browser JavaScript.
 
 ## Local development
@@ -106,7 +120,7 @@ The production configuration intentionally keeps `ALLOW_TEST_CHECKOUT=false`.
 
 The checkout requests a delivery address only when the cart contains physical hardware (Captain 75T DMA Card, Fusers, Ferrum or MAKCU). Firmware and software-only orders do not request a shipping address.
 
-The server validates the address and stores it with the order in the private `data/orders.json` store. The buyer's email is also passed to NoHoldPay using its optional `customer_email` field; the full postal address stays in the merchant's order store. The selected standard/express method is stored per physical line item.
+The server validates the address and stores it in `data/orders.json` encrypted at rest. The buyer's email is also passed to NoHoldPay using its optional `customer_email` field; the full postal address remains in the merchant's encrypted server order store. The selected standard/express method is stored per physical line item.
 
 Existing delivery windows and express surcharges are unchanged. MAKCU has been restored from the temporary checkout-test price to $35.00, with standard delivery included and its existing express option (+$20.00, 1–3 days).
 
@@ -120,10 +134,10 @@ DISCORD_ORDER_WEBHOOK_URL=https://discord.com/api/webhooks/...
 ```
 
 For hardware orders only, the server sends two notifications:
-- **Checkout started:** order ID, items, total, buyer contact details, shipping address and selected shipping method.
-- **Payment confirmed:** the same order details after NoHoldPay's signed webhook and independent payment re-check both succeed.
+- **Checkout started:** order ID, items and total only. No customer contact details or postal address are sent before payment.
+- **Payment confirmed:** buyer contact details, shipping address and selected shipping method, but only after NoHoldPay's signed webhook and independent payment re-check both succeed.
 
-The invite link to the Discord server is not a webhook URL. Do not put the webhook URL in frontend code or commit it to GitHub. Because the notification includes a customer's postal address and contact details, keep the destination channel private.
+The invite link to the Discord server is not a webhook URL. Do not put the webhook URL in frontend code or commit it to GitHub. Because the payment-confirmed notification includes a customer's postal address and contact details, keep the destination channel private and restrict access to fulfilment staff.
 
 NoHoldPay's documented payment-creation fields include `order_id`, `description` (up to 200 characters) and `customer_email`, but do not document a structured shipping-address or metadata field. The hardware invoice description therefore contains the product summary; the full address is retained in the private server order store and delivered to the private Discord orders channel. The NoHoldPay order ID is the link between both records.
 
