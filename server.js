@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 import { createFileStore } from './lib/file-store.js';
-import { parseEncryptionKey } from './lib/data-protection.js';
+import { deriveSubkey, parseEncryptionKey } from './lib/data-protection.js';
 import {
   cartFingerprint,
   compareDecimalStrings,
@@ -33,9 +33,14 @@ function getConfig(env = process.env) {
     allowTestCheckout: String(env.ALLOW_TEST_CHECKOUT || 'false').toLowerCase() === 'true',
     dataDir: path.resolve(__dirname, env.DATA_DIR || './data'),
     orderDataEncryptionKey: parseEncryptionKey(env.ORDER_DATA_ENCRYPTION_KEY),
+    orderFingerprintKey: null,
     trustProxy: env.TRUST_PROXY === undefined ? 1 : (/^\d+$/.test(String(env.TRUST_PROXY)) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY),
     nodeEnv: String(env.NODE_ENV || 'development'),
   };
+  config.orderFingerprintKey = config.orderDataEncryptionKey
+    ? deriveSubkey(config.orderDataEncryptionKey, 'checkout-fingerprint-v1')
+    : null;
+  return config;
 }
 
 function publicConfigProblem(config) {
@@ -330,6 +335,21 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
     encryptionKey: config.orderDataEncryptionKey,
   });
   const { db } = store;
+  // Upgrade pre-HMAC idempotency fingerprints without invalidating pending carts.
+  for (const [requestKey, request] of Object.entries(db.checkoutRequests)) {
+    if (!request || request.fingerprint_version === 2) continue;
+    const order = db.orders[request.order_id];
+    if (!order || !Array.isArray(order.items) || !order.amount) {
+      delete db.checkoutRequests[requestKey];
+      continue;
+    }
+    request.fingerprint = cartFingerprint(
+      { items: order.items, total: order.amount },
+      order.shipping_address || null,
+      config.orderFingerprintKey,
+    );
+    request.fingerprint_version = 2;
+  }
   pruneOldRecords(db);
   await store.save();
 
@@ -521,7 +541,7 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
       return res.status(400).json({ error: 'A valid checkout request ID is required. Refresh the cart and try again.', code: 'INVALID_IDEMPOTENCY_KEY' });
     }
 
-    const fingerprint = cartFingerprint(priced, shippingAddress);
+    const fingerprint = cartFingerprint(priced, shippingAddress, config.orderFingerprintKey);
     return store.withLock(`checkout:${idempotencyKey}`, async () => {
       const previousRequest = db.checkoutRequests[idempotencyKey];
       if (previousRequest) {
@@ -572,7 +592,7 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
         expires_at: null,
       };
       db.orders[orderId] = order;
-      db.checkoutRequests[idempotencyKey] = { order_id: orderId, fingerprint, created_at: new Date().toISOString() };
+      db.checkoutRequests[idempotencyKey] = { order_id: orderId, fingerprint, fingerprint_version: 2, created_at: new Date().toISOString() };
       await store.save();
 
       const payload = {
