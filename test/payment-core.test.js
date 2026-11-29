@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { deriveSubkey } from '../lib/data-protection.js';
 import {
   cartFingerprint,
   compareDecimalStrings,
@@ -33,7 +34,14 @@ catch (error) {
   assert.equal(priced.renewalMonthly, '159.00');
   assert.equal(priced.items[0].unit_price, '340.00');
   assert.equal(priced.items[1].unit_price, '240.00');
-  assert.equal(cartFingerprint(priced, null, Buffer.alloc(32, 7)).length, 64);
+  const fingerprintKey = deriveSubkey(Buffer.alloc(32, 7), 'checkout-fingerprint-v1');
+  const fingerprint = cartFingerprint(priced, null, fingerprintKey);
+  assert.equal(fingerprint.length, 64);
+  assert.notEqual(
+    fingerprint,
+    cartFingerprint(priced, null, deriveSubkey(Buffer.alloc(32, 8), 'checkout-fingerprint-v1')),
+    'checkout fingerprints must be keyed so customer data cannot be guessed from a plain hash',
+  );
 });
 
 test('physical hardware requires shipping details and retains existing prices', () => {
@@ -82,6 +90,13 @@ test('public URL and hosted checkout URL checks are strict', () => {
   assert.equal(isPublicHttpsBaseUrl('https://qtezsanctuary.local'), false);
   assert.equal(isAllowedCheckoutUrl('https://checkout.noholdpay.com/abc'), true);
   assert.equal(isAllowedCheckoutUrl('https://evil.example/redirect'), false);
+});
+
+test('application refuses to open customer order data without an encryption key', { skip: integrationSkip || false }, async () => {
+  await assert.rejects(
+    () => createApplication({ env: { NODE_ENV: 'test', DATA_DIR: path.join(os.tmpdir(), 'qtez-no-key-test') } }),
+    /ORDER_DATA_ENCRYPTION_KEY is required/,
+  );
 });
 
 test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified before paid', { skip: integrationSkip || false }, async (t) => {
