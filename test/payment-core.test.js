@@ -33,7 +33,7 @@ catch (error) {
   assert.equal(priced.renewalMonthly, '159.00');
   assert.equal(priced.items[0].unit_price, '340.00');
   assert.equal(priced.items[1].unit_price, '240.00');
-  assert.equal(cartFingerprint(priced).length, 64);
+  assert.equal(cartFingerprint(priced, null, Buffer.alloc(32, 7)).length, 64);
 });
 
 test('physical hardware requires shipping details and retains existing prices', () => {
