@@ -9,7 +9,7 @@ const products = [
   {
     "id": "makcu",
     "title": "MAKCU",
-    "price": 35,
+    "price": 1,
     "image": "makcu.webp",
     "delivery": "Delivery included · 3–5 days"
   }

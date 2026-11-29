@@ -10,7 +10,7 @@ const products={
   'd60':{title:'DICHEN D60',price:330,image:'d60.webp',category:'fuser',shipping:'3–5 days',upgrades:'shipping'},
   '6th-gen':{title:'DICHEN 6TH GEN FUSER (HDMI)',price:100,image:'6th-gen.webp',category:'fuser',shipping:'3–5 days',upgrades:'shipping'},
   "ferrum":{"title": "Ferrum", "price": 200, "category": "aim-devices", "shipping": "3–5 days", "image": "ferrum.webp", "expressPrice": 40, "upgrades": "shipping"},
-  "makcu":{"title": "MAKCU", "price": 35, "category": "aim-devices", "shipping": "3–5 days", "image": "makcu.webp", "expressPrice": 20, "upgrades": "shipping"},
+  "makcu":{"title": "MAKCU", "price": 1, "category": "aim-devices", "shipping": "3–5 days", "image": "makcu.webp", "expressPrice": 0, "upgrades": "shipping"},
   "hv":{"title": "QtezSanctuary HV Software", "price": 250, "category": "exclusive-solutions", "renewal": 180, "image": "hv.webp"},
   "smm":{"title": "QtezSanctuary SMM Software", "price": 758, "category": "exclusive-solutions", "renewal": 159, "setup": 599, "image": "smm.webp"}
 };
