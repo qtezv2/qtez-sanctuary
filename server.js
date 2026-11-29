@@ -242,7 +242,7 @@ async function sendDiscordOrderNotification(config, order, eventType) {
     { name: 'Total', value: discordSafe(order.currency + ' ' + order.amount, 80), inline: true },
     { name: 'Items', value: discordOrderItems(order), inline: false },
   ];
-  if (paid && order.shipping_address) {
+  if (order.shipping_address) {
     fields.push(
       { name: 'Buyer', value: discordSafe(order.shipping_address.full_name + '\n' + order.shipping_address.email + '\n' + order.shipping_address.phone, 300), inline: false },
       { name: 'Shipping address', value: discordShippingAddress(order.shipping_address), inline: false },
