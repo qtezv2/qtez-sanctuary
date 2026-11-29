@@ -135,8 +135,8 @@ DISCORD_ORDER_WEBHOOK_URL=https://discord.com/api/webhooks/...
 ```
 
 For hardware orders only, the server sends two notifications:
-- **Checkout started:** order ID, items and total only. No customer contact details or postal address are sent before payment.
-- **Payment confirmed:** buyer contact details, shipping address and selected shipping method, but only after NoHoldPay's signed webhook and independent payment re-check both succeed.
+- **Checkout started:** order ID, items, total, buyer contact details, shipping address and selected shipping method.
+- **Payment confirmed:** the same order details after NoHoldPay's signed webhook and independent payment re-check both succeed.
 
 The invite link to the Discord server is not a webhook URL. Do not put the webhook URL in frontend code or commit it to GitHub. Because the payment-confirmed notification includes a customer's postal address and contact details, keep the destination channel private and restrict access to fulfilment staff.
 
