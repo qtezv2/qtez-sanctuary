@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -128,11 +128,13 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
   });
   await new Promise((resolve) => provider.listen(0, '127.0.0.1', resolve));
   const providerPort = provider.address().port;
+  const encryptionKey = Buffer.alloc(32, 7).toString('base64');
   const env = {
     ...process.env,
     PORT: '0',
     NODE_ENV: 'test',
     DATA_DIR: tempDir,
+    ORDER_DATA_ENCRYPTION_KEY: encryptionKey,
     NOHOLDPAY_API_BASE: `http://127.0.0.1:${providerPort}`,
     NOHOLDPAY_API_KEY: 'pk_test_unit_test_key',
     NOHOLDPAY_WEBHOOK_SECRET: secret,
@@ -145,6 +147,13 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
   const storeServer = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => storeServer.once('listening', resolve));
   const base = `http://127.0.0.1:${storeServer.address().port}`;
+
+  const home = await fetch(`${base}/`);
+  assert.match(home.headers.get('content-security-policy') || '', /script-src 'self'/);
+  assert.equal(home.headers.get('x-frame-options'), 'DENY');
+  assert.equal(home.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+  const privateDeployFile = await fetch(`${base}/qtez-sanctuary-v12-deploy/server.js`);
+  assert.equal(privateDeployFile.status, 404, 'the duplicate deployment tree must not be publicly served');
 
   t.after(async () => {
     await new Promise((resolve) => storeServer.close(resolve));
@@ -185,6 +194,10 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
   assert.equal(firstBody.checkout_url, 'https://checkout.noholdpay.com/pay_1');
   assert.equal(store.db.orders[firstBody.order_id].shipping_address.email, 'buyer@example.com');
   assert.equal(store.db.orders[firstBody.order_id].shipping_methods[0].method, 'standard');
+  const persistedText = await readFile(dbFile, 'utf8');
+  const persistedDb = JSON.parse(persistedText);
+  assert.equal(persistedText.includes('buyer@example.com'), false, 'customer email must not be written in plaintext');
+  assert.equal(persistedDb.orders[firstBody.order_id].shipping_address.$encrypted, 'aes-256-gcm');
 
   const second = await fetch(`${base}/api/checkout/create`, {
     method: 'POST',
@@ -224,7 +237,9 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
 
   const orderResponse = await fetch(`${base}/api/orders/${encodeURIComponent(firstBody.order_id)}`);
   assert.equal(orderResponse.status, 200);
-  assert.equal((await orderResponse.json()).status, 'paid');
+  const publicOrder = await orderResponse.json();
+  assert.equal(publicOrder.status, 'paid');
+  assert.equal(publicOrder.shipping_address, undefined, 'public order status must never expose customer PII');
 
   const duplicate = await fetch(`${base}/api/webhooks/noholdpay`, {
     method: 'POST',
