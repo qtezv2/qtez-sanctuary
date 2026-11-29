@@ -20,58 +20,34 @@
  }
 })();
 
-// Methods section portrait video (9:16)
+// Methods feature: load the native YouTube player only after the visitor clicks.
 (() => {
   const card = document.getElementById('methods-video-card');
-  const video = document.getElementById('methods-video');
-  const playBtn = document.getElementById('methods-play-btn');
-  if (!card || !video || !playBtn) return;
+  const launchButton = document.getElementById('methods-play-btn');
+  if (!card || !launchButton) return;
 
-  // Ensure browser allows play after user gesture
-  video.setAttribute('playsinline', '');
-  video.muted = true; // start muted so play() is reliable; unmute on first play if wanted
+  launchButton.addEventListener('click', () => {
+    const videoId = card.dataset.youtube || '';
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
 
-  const setPlaying = (on) => {
-    card.classList.toggle('is-playing', on);
-  };
+    const iframe = document.createElement('iframe');
+    const params = new URLSearchParams({
+      autoplay: '1',
+      controls: '1',
+      playsinline: '1',
+      rel: '0'
+    });
 
-  const play = async () => {
-    try {
-      video.currentTime = video.currentTime || 0;
-      await video.play();
-      setPlaying(true);
-    } catch (err) {
-      console.warn('Methods video play failed:', err);
-      // last resort: show native controls so user can press play
-      video.controls = true;
-      setPlaying(true);
-    }
-  };
+    iframe.className = 'methods-video-frame';
+    iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`;
+    iframe.title = 'QTEZ Sanctuary featured YouTube video';
+    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.allowFullscreen = true;
+    iframe.loading = 'eager';
 
-  const pause = () => {
-    video.pause();
-    setPlaying(false);
-  };
-
-  playBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (video.paused) play();
-    else pause();
-  });
-
-  card.addEventListener('click', (e) => {
-    if (e.target === playBtn || playBtn.contains(e.target)) return;
-    if (video.paused) play();
-    else pause();
-  });
-
-  video.addEventListener('ended', () => {
-    setPlaying(false);
-    video.currentTime = 0;
-  });
-
-  video.addEventListener('pause', () => {
-    if (!video.ended) setPlaying(false);
-  });
+    card.classList.add('is-playing');
+    card.replaceChildren(iframe);
+    iframe.focus();
+  }, { once: true });
 })();
