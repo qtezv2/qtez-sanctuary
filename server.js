@@ -22,7 +22,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function getConfig(env = process.env) {
   const apiBase = String(env.NOHOLDPAY_API_BASE || 'https://api.noholdpay.com').replace(/\/$/, '');
-  return {
+  const config = {
     port: Number(env.PORT || 3000),
     apiBase,
     apiKey: String(env.NOHOLDPAY_API_KEY || '').trim(),
