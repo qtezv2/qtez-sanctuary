@@ -19,5 +19,32 @@
   },{once:true});
  }
 })();
- 
 
+// Methods section portrait video (9:16)
+(() => {
+  const card = document.getElementById('methods-video-card');
+  const video = document.getElementById('methods-video');
+  const playBtn = document.getElementById('methods-play-btn');
+  if (!card || !video || !playBtn) return;
+
+  const play = () => {
+    video.play().then(() => card.classList.add('is-playing')).catch(() => {});
+  };
+  const pause = () => {
+    video.pause();
+    card.classList.remove('is-playing');
+  };
+
+  playBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    play();
+  });
+  card.addEventListener('click', () => {
+    if (video.paused) play();
+    else pause();
+  });
+  video.addEventListener('ended', () => {
+    card.classList.remove('is-playing');
+    video.currentTime = 0;
+  });
+})();
