@@ -20,12 +20,4 @@
  }
 })();
  
-// Pause the introduction video when it is outside the viewport.
-(()=>{
- const video=document.querySelector('#methods-video');
- if(!video||!('IntersectionObserver' in window))return;
- const observer=new IntersectionObserver(([entry])=>{
-  if(!entry.isIntersecting)video.pause();
- },{threshold:.12});
- observer.observe(video);
-})();
+
