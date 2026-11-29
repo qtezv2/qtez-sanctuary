@@ -26,6 +26,7 @@ function getConfig(env = process.env) {
     apiBase,
     apiKey: String(env.NOHOLDPAY_API_KEY || '').trim(),
     webhookSecret: String(env.NOHOLDPAY_WEBHOOK_SECRET || '').trim(),
+    discordWebhookUrl: String(env.DISCORD_ORDER_WEBHOOK_URL || '').trim(),
     publicBaseUrl: String(env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, ''),
     currency: String(env.STORE_CURRENCY || 'USD').trim().toUpperCase(),
     allowTestCheckout: String(env.ALLOW_TEST_CHECKOUT || 'false').toLowerCase() === 'true',
@@ -160,6 +161,113 @@ function normalizeShippingAddress(value) {
     return { ok: false, error: 'Please complete all required shipping fields with valid contact details.' };
   }
   return { ok: true, value: address };
+}
+
+
+const PRODUCT_LABELS = Object.freeze({
+  '75t': 'Captain 75T DMA Card',
+  basic: 'Basic Firmware',
+  advanced: 'Advanced Firmware',
+  elite: 'Elite Firmware',
+  flagship: 'Flagship Firmware',
+  dc500: 'DICHEN DC500 Fuser',
+  d60: 'DICHEN D60',
+  '6th-gen': 'DICHEN 6th Gen Fuser (HDMI)',
+  ferrum: 'Ferrum',
+  makcu: 'MAKCU',
+  hv: 'QTEZ Sanctuary HV Software',
+  smm: 'QTEZ Sanctuary SMM Software',
+});
+
+function isValidDiscordWebhookUrl(value) {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === 'https:'
+      && ['discord.com', 'discordapp.com'].includes(url.hostname)
+      && /^\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+$/.test(url.pathname)
+      && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function discordSafe(value, maxLength = 1024) {
+  return String(value ?? '')
+    .replace(/@/g, '@\u200b')
+    .replaceAll(String.fromCharCode(96), "'")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLength) || '—';
+}
+
+function discordOrderItems(order) {
+  return (order.items || []).map((item) => {
+    const name = PRODUCT_LABELS[item.id] || item.id;
+    const details = [];
+    if (item.fw) details.push('Firmware: ' + (PRODUCT_LABELS[item.fw] || item.fw));
+    if (item.requires_shipping) details.push(item.express ? 'Express shipping' : 'Standard shipping');
+    return name + ' × ' + item.qty + ' — ' + order.currency + ' ' + (item.line_total || item.unit_price)
+      + (details.length ? ' (' + details.join(' · ') + ')' : '');
+  }).join('\n').slice(0, 1024) || '—';
+}
+
+function discordShippingAddress(address) {
+  if (!address) return 'No shipping address required.';
+  return [
+    address.full_name + ' · ' + address.email + ' · ' + address.phone,
+    address.address_line1,
+    address.address_line2,
+    (address.postal_code + ' ' + address.city).trim(),
+    address.region,
+    address.country,
+  ].filter(Boolean).map((value) => discordSafe(value, 180)).join('\n').slice(0, 1024);
+}
+
+async function sendDiscordOrderNotification(config, order, eventType) {
+  if (!isValidDiscordWebhookUrl(config.discordWebhookUrl)) return false;
+  const paid = eventType === 'payment_confirmed';
+  const shippingMethods = (order.shipping_methods || []).map((item) =>
+    (PRODUCT_LABELS[item.product_id] || item.product_id) + ': ' + (item.method === 'express' ? 'Express' : 'Standard')
+  ).join('\n') || 'Standard / not applicable';
+  const fields = [
+    { name: 'Order ID', value: discordSafe(order.id, 100), inline: true },
+    { name: 'Total', value: discordSafe(order.currency + ' ' + order.amount, 80), inline: true },
+    { name: 'Items', value: discordOrderItems(order), inline: false },
+  ];
+  if (order.shipping_address) {
+    fields.push(
+      { name: 'Buyer', value: discordSafe(order.shipping_address.full_name + '\n' + order.shipping_address.email + '\n' + order.shipping_address.phone, 300), inline: false },
+      { name: 'Shipping address', value: discordShippingAddress(order.shipping_address), inline: false },
+      { name: 'Shipping option', value: discordSafe(shippingMethods, 300), inline: false },
+    );
+  }
+  try {
+    const response = await fetch(config.discordWebhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'QTZ Sanctuary Orders',
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: paid ? 'Hardware payment confirmed' : 'Hardware checkout started',
+          description: paid ? 'Payment verified — order ready for fulfilment.' : 'A customer has created a NoHoldPay invoice.',
+          color: paid ? 0x2ecc71 : 0x00cfe6,
+          fields,
+          timestamp: new Date().toISOString(),
+          footer: { text: 'QTZ Sanctuary · NoHoldPay' },
+        }],
+      }),
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!response.ok) {
+      console.warn('[Discord orders] webhook returned HTTP ' + response.status + '.');
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('[Discord orders] notification delivery failed:', error?.message || error);
+    return false;
+  }
 }
 
 function webhookStatus(eventName, data) {
@@ -331,6 +439,17 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
 
       order.last_event = eventName;
       order.updated_at = new Date().toISOString();
+      if (nextStatus === 'confirmed'
+        && order.status === 'paid'
+        && order.shipping_address
+        && isValidDiscordWebhookUrl(config.discordWebhookUrl)
+        && !order.discord_paid_notified_at) {
+        const notified = await sendDiscordOrderNotification(config, order, 'payment_confirmed');
+        if (!notified) {
+          return res.status(503).type('text/plain').send('Order notification temporarily unavailable; retry requested.');
+        }
+        order.discord_paid_notified_at = new Date().toISOString();
+      }
       db.events[eventId] = { event: eventName, outcome: 'processed', order_id: orderId, received_at: new Date().toISOString() };
       await store.save();
       return res.status(200).json({ received: true });
@@ -421,7 +540,9 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
         fiat_amount: priced.total,
         fiat_currency: config.currency,
         order_id: orderId,
-        description: `QTZ Sanctuary order ${orderId}`.slice(0, 200),
+        description: shippingAddress
+          ? (orderId + ' | ' + priced.items.map((item) => (PRODUCT_LABELS[item.id] || item.id) + ' x' + item.qty + (item.express ? ' (express)' : '')).join(', ')).slice(0, 200)
+          : ('QTZ Sanctuary order ' + orderId).slice(0, 200),
       };
       if (shippingAddress?.email) payload.customer_email = shippingAddress.email;
       if (isPublicHttpsBaseUrl(config.publicBaseUrl)) {
@@ -480,6 +601,13 @@ export async function createApplication({ env = process.env, dataFile } = {}) {
       order.expires_at = payment.expires_at || null;
       order.updated_at = new Date().toISOString();
       await store.save();
+      if (order.shipping_address && isValidDiscordWebhookUrl(config.discordWebhookUrl)) {
+        const notified = await sendDiscordOrderNotification(config, order, 'checkout_created');
+        if (notified) {
+          order.discord_checkout_notified_at = new Date().toISOString();
+          await store.save();
+        }
+      }
       return res.status(201).json({ order_id: orderId, checkout_url: checkoutUrl, expires_at: order.expires_at });
     });
   }));
@@ -539,5 +667,6 @@ if (isMain) {
     const issue = publicConfigProblem(config);
     if (issue) console.warn(`[Payments disabled] ${issue}`);
     else console.log('[Payments] NoHoldPay configuration is present; live checkout is enabled.');
+    if (config.discordWebhookUrl && !isValidDiscordWebhookUrl(config.discordWebhookUrl)) console.warn('[Discord orders] DISCORD_ORDER_WEBHOOK_URL is invalid; notifications are disabled.');
   });
 }

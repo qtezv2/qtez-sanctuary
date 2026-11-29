@@ -24,7 +24,7 @@
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(update)}
  document.body.classList.add('home-motion');window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule,{passive:true});if('ResizeObserver' in window)new ResizeObserver(schedule).observe(header);update();
- // Demo values are deliberately labelled in the HTML and are not live data.
+ // The homepage counters animate to the community figures configured in index.html.
  const numbers=[...document.querySelectorAll('.stat-number')];const startCounters=()=>{if(reduce.matches)return;const t0=performance.now();function tick(t){const p=clamp((t-t0)/850);for(const n of numbers){const d=Number(n.dataset.decimals||0),v=Number(n.dataset.value)*ease(p);n.textContent=v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})+(n.dataset.suffix||'')}if(p<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)};
  if('IntersectionObserver' in window){const observer=new IntersectionObserver(([entry])=>{if(entry.isIntersecting){observer.disconnect();startCounters()}},{threshold:.35});observer.observe(document.querySelector('.stats-grid'))}
 })();

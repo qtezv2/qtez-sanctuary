@@ -109,3 +109,22 @@ The checkout requests a delivery address only when the cart contains physical ha
 The server validates the address and stores it with the order in the private `data/orders.json` store. The buyer's email is also passed to NoHoldPay using its optional `customer_email` field; the full postal address stays in the merchant's order store. The selected standard/express method is stored per physical line item.
 
 Existing delivery windows and express surcharges are unchanged. MAKCU has been restored from the temporary checkout-test price to $35.00, with standard delivery included and its existing express option (+$20.00, 1–3 days).
+
+ 
+## Hardware order notifications
+
+Create a webhook in a **private Discord channel** used only by the people who fulfil orders, then add its URL to the Node.js environment in Arhosting:
+
+```env
+DISCORD_ORDER_WEBHOOK_URL=https://discord.com/api/webhooks/...
+```
+
+For hardware orders only, the server sends two notifications:
+- **Checkout started:** order ID, items, total, buyer contact details, shipping address and selected shipping method.
+- **Payment confirmed:** the same order details after NoHoldPay's signed webhook and independent payment re-check both succeed.
+
+The invite link to the Discord server is not a webhook URL. Do not put the webhook URL in frontend code or commit it to GitHub. Because the notification includes a customer's postal address and contact details, keep the destination channel private.
+
+NoHoldPay's documented payment-creation fields include `order_id`, `description` (up to 200 characters) and `customer_email`, but do not document a structured shipping-address or metadata field. The hardware invoice description therefore contains the product summary; the full address is retained in the private server order store and delivered to the private Discord orders channel. The NoHoldPay order ID is the link between both records.
+
+The site does not track anonymous page views. Notifications are generated only when a hardware checkout is created and when the payment is confirmed.
