@@ -1,0 +1,16 @@
+/* Isolated styles for the Methods YouTube iframe only. */
+#methods .methods-video-frame{
+  position:absolute;
+  inset:0;
+  z-index:3;
+  display:block;
+  width:100%;
+  height:100%;
+  border:0;
+  border-radius:inherit;
+  background:#000;
+}
+#methods .methods-video-card.is-playing{
+  animation:none;
+  transform:none;
+}
