@@ -36,6 +36,18 @@ catch (error) {
   assert.equal(cartFingerprint(priced).length, 64);
 });
 
+test('physical hardware requires shipping details and retains existing prices', () => {
+  const makcu = priceCart([{ id: 'makcu', qty: 1 }]);
+  const makcuExpress = priceCart([{ id: 'makcu', qty: 1, express: true }]);
+  const dmaCardExpress = priceCart([{ id: '75t', qty: 1, express: true }]);
+  const digital = priceCart([{ id: 'basic', qty: 1 }]);
+  assert.equal(makcu.total, '35.00');
+  assert.equal(makcu.requiresShipping, true);
+  assert.equal(makcuExpress.total, '55.00');
+  assert.equal(dmaCardExpress.total, '130.00');
+  assert.equal(digital.requiresShipping, false);
+});
+
 test('cart rejects invalid products, invalid firmware and excessive quantity', () => {
   assert.throws(() => priceCart([{ id: 'not-a-product', qty: 1 }]), /Invalid product/);
   assert.throws(() => priceCart([{ id: '75t', qty: 1, fw: 'flagship' }]), /Invalid firmware/);
@@ -129,7 +141,7 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
     STORE_CURRENCY: 'USD',
     TRUST_PROXY: 'loopback',
   };
-  const { app } = await createApplication({ env, dataFile: dbFile });
+  const { app, store } = await createApplication({ env, dataFile: dbFile });
   const storeServer = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => storeServer.once('listening', resolve));
   const base = `http://127.0.0.1:${storeServer.address().port}`;
@@ -141,7 +153,28 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
   });
 
   const idempotencyKey = randomUUID();
-  const createPayload = { items: [{ id: '75t', qty: 1 }] };
+  const createPayload = {
+    items: [{ id: '75t', qty: 1 }],
+    shipping_address: {
+      full_name: 'Test Buyer',
+      email: 'buyer@example.com',
+      phone: '+1 555 010 1234',
+      address_line1: '123 Test Street',
+      address_line2: '',
+      city: 'Test City',
+      region: 'Test State',
+      postal_code: '12345',
+      country: 'United States',
+    },
+  };
+  const missingAddress = await fetch(`${base}/api/checkout/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ items: createPayload.items }),
+  });
+  assert.equal(missingAddress.status, 400);
+  assert.equal((await missingAddress.json()).code, 'SHIPPING_ADDRESS_REQUIRED');
+
   const first = await fetch(`${base}/api/checkout/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
@@ -150,6 +183,8 @@ test('NoHoldPay checkout is idempotent and a confirmed webhook is re-verified be
   assert.equal(first.status, 201);
   const firstBody = await first.json();
   assert.equal(firstBody.checkout_url, 'https://checkout.noholdpay.com/pay_1');
+  assert.equal(store.db.orders[firstBody.order_id].shipping_address.email, 'buyer@example.com');
+  assert.equal(store.db.orders[firstBody.order_id].shipping_methods[0].method, 'standard');
 
   const second = await fetch(`${base}/api/checkout/create`, {
     method: 'POST',

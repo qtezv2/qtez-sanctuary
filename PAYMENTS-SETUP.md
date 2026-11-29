@@ -100,3 +100,12 @@ npm run dev
 ```
 
 The production configuration intentionally keeps `ALLOW_TEST_CHECKOUT=false`.
+
+
+## Physical-product shipping details
+
+The checkout requests a delivery address only when the cart contains physical hardware (Captain 75T DMA Card, Fusers, Ferrum or MAKCU). Firmware and software-only orders do not request a shipping address.
+
+The server validates the address and stores it with the order in the private `data/orders.json` store. The buyer's email is also passed to NoHoldPay using its optional `customer_email` field; the full postal address stays in the merchant's order store. The selected standard/express method is stored per physical line item.
+
+Existing delivery windows and express surcharges are unchanged. MAKCU has been restored from the temporary checkout-test price to $35.00, with standard delivery included and its existing express option (+$20.00, 1–3 days).
