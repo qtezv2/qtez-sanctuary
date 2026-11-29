@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#050709">
+  <title>Payment update — QTZ Sanctuary</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main{max-width:720px;margin:12vh auto;padding:clamp(24px,5vw,42px);border:1px solid #17465a;border-radius:18px;background:linear-gradient(145deg,#080d12,#07121a);text-align:center;box-shadow:0 0 55px #00b9e51a}
+    h1{font-size:clamp(2rem,5vw,3.5rem);margin:16px 0}
+    p{color:#aebbc4;line-height:1.7}
+    .mark{color:#00d9ff;font-size:1rem;letter-spacing:.2em;font-weight:700}
+    .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00d9ff;box-shadow:0 0 14px #00d9ff;margin-right:9px}
+    .order-ref{color:#6f8491;font-size:.8rem;letter-spacing:.08em;overflow-wrap:anywhere}
+    .actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:24px}
+    a{display:inline-block;padding:13px 22px;border:1px solid #00c9ed;border-radius:8px;color:white;text-decoration:none}
+    a.secondary{border-color:#31434e;color:#b9c6ce}
+    #detail{font-size:.88rem;color:#78909d}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark">QTZ SANCTUARY</div>
+    <p><span class="status-dot"></span><span id="status-label">PAYMENT STATUS</span></p>
+    <h1 id="title">Checking your payment</h1>
+    <p id="message">We are checking the payment directly against NoHoldPay. Returning from checkout does not by itself mean that a payment is confirmed.</p>
+    <p class="order-ref" id="order-ref"></p>
+    <p id="detail">Keep this page open while the payment confirmation arrives.</p>
+    <div class="actions">
+      <a href="index.html">Return to store</a>
+      <a class="secondary" href="https://discord.gg/kAt5zYuPcY" target="_blank" rel="noopener noreferrer">Contact support</a>
+    </div>
+  </main>
+  <script src="payment-result.js"></script>
+</body>
+</html>

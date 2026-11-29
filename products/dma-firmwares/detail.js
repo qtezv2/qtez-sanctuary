@@ -1,0 +1,1 @@
+const q=document.querySelector('#qty'),m=document.querySelector('#minus'),p=document.querySelector('#plus');function change(n){q.value=Math.max(1,Math.min(99,Number(q.value)+n));m.disabled=Number(q.value)===1;p.disabled=Number(q.value)===99;}m.onclick=()=>change(-1);p.onclick=()=>change(1);change(0);
